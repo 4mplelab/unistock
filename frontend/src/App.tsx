@@ -24,6 +24,7 @@ import SalesPage from "./pages/SalesPage";
 import PurchaseOrderListPage from "./pages/PurchaseOrderListPage";
 import EventLogListPage from "./pages/EventLogListPage";
 import StockMovementListPage from "./pages/StockMovementListPage";
+import MonthEndInventoryPage from "./pages/MonthEndInventoryPage";
 import SettingsPage from "./pages/SettingsPage";
 import ShopSettingsPage from "./pages/ShopSettingsPage";
 import LoginPage from "./pages/LoginPage";
@@ -62,6 +63,7 @@ const router = createBrowserRouter([
       { path: "/sales", element: <SalesPage /> },
       { path: "/purchase-orders", element: <PurchaseOrderListPage /> },
       { path: "/event-logs", element: <EventLogListPage /> },
+      { path: "/month-end-inventory", element: <MonthEndInventoryPage /> },
       { path: "/settings", element: <SettingsPage /> },
       { path: "/shops", element: <ShopSettingsPage /> },
     ],

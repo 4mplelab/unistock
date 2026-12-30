@@ -18,6 +18,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import PartColorSettings from "@/components/PartColorSettings";
 import AllowedUserSettings from "@/components/AllowedUserSettings";
 import ApiKeySettings from "@/components/ApiKeySettings";
+import MonthEndInventorySettings from "@/components/MonthEndInventorySettings";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { NumberInput } from "@/components/ui/number-input";
@@ -70,6 +71,7 @@ const NOTIFICATION_CATEGORIES: { key: string; label: string }[] = [
   { key: "auth_error", label: "外部連携の認証エラー" },
   { key: "stock_operation_failed", label: "在庫操作の失敗" },
   { key: "ec_maintenance", label: "連携先のメンテナンスでリストック予約を実行できなかった" },
+  { key: "month_end_inventory", label: "月末在庫の保存が近づいた" },
 ];
 
 function notificationEnabledKey(category: string, channel: "webhook" | "email", shopId?: number): string {
@@ -420,6 +422,8 @@ export default function SettingsPage() {
             )}
           </CardContent>
         </Card>
+
+        <MonthEndInventorySettings />
 
         <Card className="lg:col-span-2">
           <CardHeader>

@@ -12,6 +12,13 @@ from app.schemas.app_setting import (
 from app.services import notification_service, order_scheduler
 from app.services.app_setting_service import AppSettingService
 from app.services.auth_service import require_auth
+from app.services.inventory_snapshot_service import (
+    MAX_REMINDER_DAYS,
+    MONTHS_KEY,
+    REMINDER_DAYS_KEY,
+    parse_months,
+    parse_reminder_days,
+)
 
 router = APIRouter(prefix="/api/settings", tags=["settings"], dependencies=[Depends(require_auth)])
 
@@ -34,6 +41,19 @@ async def update_setting(
             raise HTTPException(status_code=400, detail="interval_secondsは整数で指定してください") from e
         if interval <= 0:
             raise HTTPException(status_code=400, detail="interval_secondsは1以上で指定してください")
+
+    if key == MONTHS_KEY:
+        try:
+            parse_months(body.value)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail="月は1〜12で指定してください") from e
+    if key == REMINDER_DAYS_KEY:
+        try:
+            parse_reminder_days(body.value)
+        except ValueError as e:
+            raise HTTPException(
+                status_code=400, detail=f"お知らせの日数は1〜{MAX_REMINDER_DAYS}で指定してください"
+            ) from e
 
     service = AppSettingService(session)
     setting = await service.set(key, body.value)

@@ -179,6 +179,23 @@ async def get_sales_summary(
 
 
 @mcp.tool()
+async def list_month_end_inventories() -> Any:
+    """月末在庫(設定した月の末日に自動保存された在庫の記録)の一覧を取得する(新しい順)。
+    対象日・取得日時・品目数・合計金額(在庫×単価、円)・在庫がマイナスの件数・
+    単価が未入力の部品の件数が返る。単価が未入力の部品は0円として計算しているため、
+    件数が0でなければ合計金額は実際より小さい可能性がある。"""
+    return await _get("/inventory-snapshots")
+
+
+@mcp.tool()
+async def get_month_end_inventory(inventory_id: int) -> Any:
+    """指定した月末在庫1件の明細(品目ごとの在庫・引当・単価・金額)を取得する。
+    inventory_idはlist_month_end_inventoriesで確認する。名前や単価は保存した時点の値。
+    unit_costがnullの部品は単価が未入力で、amountもnullになる。"""
+    return await _get(f"/inventory-snapshots/{inventory_id}")
+
+
+@mcp.tool()
 async def create_purchase_order(
     part_id: int,
     shop_id: int,

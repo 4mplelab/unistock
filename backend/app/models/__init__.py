@@ -6,6 +6,11 @@ from app.models.base import Base
 from app.models.bom import BomItem, BomItemCondition
 from app.models.bom_product_setting import BomProductSetting
 from app.models.event_log import EventLog, EventLogCategory, EventLogLevel
+from app.models.inventory_snapshot import (
+    InventorySnapshot,
+    InventorySnapshotItem,
+    InventorySnapshotItemType,
+)
 from app.models.item_category import ItemCategory
 from app.models.manual_item import ManualItem
 from app.models.manual_item_variation import ManualItemVariation
@@ -35,6 +40,9 @@ __all__ = [
     "EventLog",
     "EventLogCategory",
     "EventLogLevel",
+    "InventorySnapshot",
+    "InventorySnapshotItem",
+    "InventorySnapshotItemType",
     "ItemCategory",
     "LoginSession",
     "ManualItem",

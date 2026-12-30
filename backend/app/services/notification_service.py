@@ -58,9 +58,9 @@ async def _post_webhook(platform: str, url: str, message: str) -> tuple[bool, st
         return False, f"送信できませんでした: {e}"
 
 
-async def _send_webhook(
-    setting_service: AppSettingService, category: str, message: str, shop_ids: list[int | None]
-) -> None:
+async def _webhook_destinations(
+    setting_service: AppSettingService, category: str, shop_ids: list[int | None]
+) -> set[tuple[str, str]]:
     """shop_idsに列挙された各ショップ(発注点割れのようにショップに紐づかないイベントの場合は
     有効な全ショップ+共通)ごとに、有効/無効・送信先をショップ別上書き→共通のフォールバックで
     解決する。解決結果が複数ショップで同じ送信先になることがある(全ショップが共通設定の
@@ -74,8 +74,13 @@ async def _send_webhook(
             url = await setting_service.get_value_with_shop_fallback(webhook_url_key(platform), shop_id, "")
             if url:
                 destinations.add((platform, url))
+    return destinations
 
-    for platform, url in destinations:
+
+async def _send_webhook(
+    setting_service: AppSettingService, category: str, message: str, shop_ids: list[int | None]
+) -> None:
+    for platform, url in await _webhook_destinations(setting_service, category, shop_ids):
         success, reason = await _post_webhook(platform, url, message)
         if not success:
             logger.warning("Webhook通知の送信に失敗しました(platform=%s): %s", platform, reason)
@@ -108,12 +113,12 @@ async def _send_email_message(to_address: str, subject: str, message: str) -> tu
         return False, f"送信できませんでした: {e}"
 
 
-async def _send_email(
-    setting_service: AppSettingService, category: str, subject: str, message: str, shop_ids: list[int | None]
-) -> None:
+async def _email_addresses(
+    setting_service: AppSettingService, category: str, shop_ids: list[int | None]
+) -> set[str]:
     email_enabled = await setting_service.get_value(EMAIL_ENABLED_KEY, "false")
     if email_enabled != "true":
-        return
+        return set()
 
     addresses: set[str] = set()
     for shop_id in shop_ids:
@@ -122,8 +127,13 @@ async def _send_email(
         to_address = await setting_service.get_value_with_shop_fallback(EMAIL_TO_KEY, shop_id, "")
         if to_address:
             addresses.add(to_address)
+    return addresses
 
-    for to_address in addresses:
+
+async def _send_email(
+    setting_service: AppSettingService, category: str, subject: str, message: str, shop_ids: list[int | None]
+) -> None:
+    for to_address in await _email_addresses(setting_service, category, shop_ids):
         success, reason = await _send_email_message(to_address, subject, message)
         if not success:
             logger.warning("メール通知の送信に失敗しました: %s", reason)
@@ -146,6 +156,15 @@ async def send_test_email(to_address: str) -> tuple[bool, str]:
     if not to_address:
         return False, "メールアドレスが未入力です"
     return await _send_email_message(to_address, f"[{APP_NAME}] テスト通知", _TEST_MESSAGE)
+
+
+async def has_destination(session: AsyncSession, category: str, shop_ids: list[int | None]) -> bool:
+    """このカテゴリの通知が届く送信先(Webhook/メール)が1つでも設定されているか。"""
+    setting_service = AppSettingService(session)
+    return bool(
+        await _webhook_destinations(setting_service, category, shop_ids)
+        or await _email_addresses(setting_service, category, shop_ids)
+    )
 
 
 async def notify(session: AsyncSession, category: str, message: str, shop_ids: list[int | None] | None = None) -> None:

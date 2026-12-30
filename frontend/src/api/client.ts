@@ -56,6 +56,7 @@ import type {
   ReorderNeeded,
 } from "../types/purchase_order";
 import type { EventLogListResult } from "../types/event_log";
+import type { InventorySnapshot } from "../types/inventory_snapshot";
 import type { AllowedUser, AllowedUserCreateInput, ApiKey, ApiKeyCreateResult, CurrentUser, OAuthProvider } from "../types/auth";
 import type { NavCounts } from "../types/nav_counts";
 import type { Shop, ShopCreateInput, ShopUpdateInput } from "../types/shop";
@@ -874,6 +875,24 @@ export function fetchEventLogs(
   if (shopId != null) params.set("shop_id", String(shopId));
   if (includeShared != null) params.set("include_shared", String(includeShared));
   return request(`/event-logs?${params.toString()}`);
+}
+
+export function fetchInventorySnapshots(): Promise<InventorySnapshot[]> {
+  return request("/inventory-snapshots");
+}
+
+export async function exportInventorySnapshotCsv(snapshot: InventorySnapshot): Promise<void> {
+  const res = await fetch(`${API_BASE_URL}/inventory-snapshots/${snapshot.id}/export`, { credentials: "include" });
+  if (!res.ok) throw new Error(await res.text());
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `month-end-inventory-${snapshot.snapshot_date}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
 }
 
 export function providerLoginUrl(provider: OAuthProvider): string {

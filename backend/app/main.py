@@ -18,6 +18,7 @@ from app.routers import (
     data_reset,
     event_logs,
     health,
+    inventory_snapshots,
     items,
     manual_items,
     manual_order_import_profiles,
@@ -38,6 +39,10 @@ from app.core.security import init_fernet_key
 from app.providers.base import ECMaintenanceError
 from app.services.auth_service import ensure_token_encryption_key, seed_initial_admin
 from app.services.demo_mode_state import sync_demo_mode_state
+from app.services.inventory_snapshot_scheduler import (
+    shutdown_inventory_snapshot_scheduler,
+    start_inventory_snapshot_scheduler,
+)
 from app.services.item_category_sync_scheduler import (
     shutdown_item_category_sync_scheduler,
     start_item_category_sync_scheduler,
@@ -90,8 +95,10 @@ async def lifespan(app: FastAPI):
         # 対して実際のWebhook/メールが飛ぶと紛らわしいため、他の実通信系ジョブと同様に
         # デモモードでは起動しない
         start_notification_scheduler()
+        start_inventory_snapshot_scheduler()
     yield
     if not app_settings.demo_mode:
+        shutdown_inventory_snapshot_scheduler()
         shutdown_notification_scheduler()
         shutdown_item_category_sync_scheduler()
         shutdown_order_status_recheck_scheduler()
@@ -137,6 +144,7 @@ app.include_router(purchase_orders.router)
 app.include_router(sales.router)
 app.include_router(data_reset.router)
 app.include_router(event_logs.router)
+app.include_router(inventory_snapshots.router)
 app.include_router(stock_movements.router)
 app.include_router(nav_counts.router)
 app.include_router(version.router)

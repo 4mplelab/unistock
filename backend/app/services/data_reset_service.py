@@ -6,6 +6,7 @@ from app.models.assembly_item import AssemblyItem
 from app.models.bom import BomItem, BomItemCondition
 from app.models.bom_product_setting import BomProductSetting
 from app.models.event_log import EventLog
+from app.models.inventory_snapshot import InventorySnapshot, InventorySnapshotItem
 from app.models.item_category import ItemCategory
 from app.models.manual_item import ManualItem
 from app.models.manual_item_variation import ManualItemVariation
@@ -50,6 +51,8 @@ class DataResetService:
 
         # 子から親の順(FK制約を回避するため)
         await self._session.execute(delete(EventLog))
+        await self._session.execute(delete(InventorySnapshotItem))
+        await self._session.execute(delete(InventorySnapshot))
         await self._session.execute(delete(OrderPartReservation))
         await self._session.execute(delete(OrderItemOption))
         await self._session.execute(delete(OrderItem))

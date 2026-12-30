@@ -141,6 +141,8 @@ UniStockの既存REST APIを、APIキー(Bearer認証)付きのHTTPリクエス�
 | `get_order` | 注文1件の明細 |
 | `list_purchase_orders` | 発注一覧 |
 | `get_sales_summary` | 売上・原価・粗利のサマリ(商品別ランキング・カテゴリ別内訳込み)。`start_date`/`end_date`で任意の期間(暦月等)を指定可能、省略時は直近`days`日間 |
+| `list_month_end_inventories` | 自動保存された月末在庫の一覧(合計金額・在庫がマイナスの件数など) |
+| `get_month_end_inventory` | 月末在庫1件の明細(品目ごとの在庫・単価・金額) |
 
 ## 提供ツール一覧(書き込み系)
 

@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Bell,
   Boxes,
+  CalendarCheck,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -144,6 +145,7 @@ const NAV_GROUPS: { label: string | null; items: NavItem[] }[] = [
         countKey: "event_logs_error",
         countTone: "critical",
       },
+      { to: "/month-end-inventory", label: "月末在庫", icon: CalendarCheck, end: false },
     ],
   },
 ];

@@ -50,7 +50,7 @@ export default defineConfig({
             { label: "売上", slug: "user-guide/sales" },
             { label: "発注管理", slug: "user-guide/purchase-orders" },
             { label: "在庫スケジューラー", slug: "user-guide/schedules" },
-            { label: "在庫変動履歴とイベントログ", slug: "user-guide/history" },
+            { label: "在庫変動履歴とイベントログ・月末在庫", slug: "user-guide/history" },
           ],
         },
         {
