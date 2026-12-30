@@ -150,7 +150,7 @@ BASEには一切書き込まず、UniStock内部で完結する操作のみ含�
 
 | ツール名 | 内容 |
 |---|---|
-| `create_purchase_order` / `receive_purchase_order` / `undo_receive_purchase_order` / `cancel_purchase_order` | 発注の登録・入荷・入荷取消・キャンセル |
+| `create_purchase_order` / `update_purchase_order` / `receive_purchase_order` / `undo_receive_purchase_order` / `cancel_purchase_order` | 発注の登録・変更・入荷・入荷取消・キャンセル。同じ購入先・注文番号・部品の発注は二重に登録できない |
 | `update_dispatch_status` / `undo_dispatch` | 注文の発送確定・取消。**手動ショップ(外部EC非連携)限定**。BASE連携ショップの注文には使えない(バックエンド側の制約により拒否される) |
 | `create_part` / `add_part_stock` | 部品の新規登録・在庫加算 |
 | `create_assembly` / `replace_assembly_recipe` / `build_assembly` | 中間品の新規登録・レシピ置換・組み立て |

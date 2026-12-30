@@ -1,11 +1,14 @@
 from datetime import datetime, timezone
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.assembly_item import AssemblyItem
+from app.models.bom import BomItem
 from app.models.part import Part
-from app.models.purchase_order import PurchaseOrder, PurchaseOrderStatus
-from app.schemas.purchase_order import PurchaseOrderCreate
+from app.models.purchase_order import PurchaseOrder, PurchaseOrderStatus, PurchaseType
+from app.schemas.purchase_order import PurchaseOrderCreate, PurchaseOrderUpdate
 from app.services.stock_movement_service import record_part_movement
 
 
@@ -15,6 +18,41 @@ class PurchaseOrderNotFoundError(Exception):
 
 class PurchaseOrderNotOpenError(Exception):
     pass
+
+
+class DuplicatePurchaseOrderError(Exception):
+    pass
+
+
+async def list_bom_part_ids(session: AsyncSession) -> set[int]:
+    """いずれかの商品のBOMに入っている部品のid。BOMに入っている中間品の材料
+    (材料がさらに中間品の場合も含む)も、BOMに入っているとみなす。"""
+    bom_rows = (await session.execute(select(BomItem.part_id, BomItem.assembly_id))).all()
+    part_ids = {row.part_id for row in bom_rows if row.part_id is not None}
+    pending = {row.assembly_id for row in bom_rows if row.assembly_id is not None}
+
+    materials_by_assembly: dict[int, list] = {}
+    for row in (
+        await session.execute(
+            select(AssemblyItem.assembly_id, AssemblyItem.material_part_id, AssemblyItem.material_assembly_id)
+        )
+    ).all():
+        materials_by_assembly.setdefault(row.assembly_id, []).append(row)
+
+    visited: set[int] = set()
+    while pending:
+        assembly_id = pending.pop()
+        visited.add(assembly_id)
+        for material in materials_by_assembly.get(assembly_id, []):
+            if material.material_part_id is not None:
+                part_ids.add(material.material_part_id)
+            elif material.material_assembly_id not in visited:
+                pending.add(material.material_assembly_id)
+    return part_ids
+
+
+def default_purchase_type(part_id: int, bom_part_ids: set[int]) -> str:
+    return (PurchaseType.STOCK if part_id in bom_part_ids else PurchaseType.PROTOTYPE).value
 
 
 class PurchaseOrderService:
@@ -61,6 +99,11 @@ class PurchaseOrderService:
         return [(po, name) for po, name in result.all()], total, page
 
     async def create_order(self, data: PurchaseOrderCreate) -> PurchaseOrder:
+        purchase_type = (
+            data.purchase_type.value
+            if data.purchase_type is not None
+            else default_purchase_type(data.part_id, await list_bom_part_ids(self._session))
+        )
         order = PurchaseOrder(
             part_id=data.part_id,
             shop_id=data.shop_id,
@@ -69,11 +112,49 @@ class PurchaseOrderService:
             expected_delivery_date=data.expected_delivery_date,
             order_url=data.order_url,
             status=PurchaseOrderStatus.ORDERED.value,
+            ordered_at=data.ordered_at or datetime.now(timezone.utc),
+            amount=data.amount,
+            supplier=data.supplier,
+            supplier_order_no=data.supplier_order_no,
+            purchase_type=purchase_type,
         )
         self._session.add(order)
-        await self._session.commit()
+        await self._commit_unique(data.supplier, data.supplier_order_no, data.part_id)
         await self._session.refresh(order)
         return order
+
+    async def update_order(self, order_id: int, data: PurchaseOrderUpdate) -> PurchaseOrder:
+        order = await self._session.get(PurchaseOrder, order_id)
+        if order is None:
+            raise PurchaseOrderNotFoundError(f"purchase_order {order_id} not found")
+        for field, value in data.model_dump(exclude_unset=True, mode="python").items():
+            setattr(order, field, value.value if isinstance(value, PurchaseType) else value)
+        await self._commit_unique(order.supplier, order.supplier_order_no, order.part_id)
+        await self._session.refresh(order)
+        return order
+
+    async def _commit_unique(self, supplier: str | None, supplier_order_no: str | None, part_id: int) -> None:
+        """保存する。同じ購入先・注文番号・部品の発注が既にある場合は、その番号を添えて失敗させる。"""
+        try:
+            await self._session.commit()
+        except IntegrityError:
+            await self._session.rollback()
+            existing_id = None
+            if supplier is not None and supplier_order_no is not None:
+                existing_id = (
+                    await self._session.execute(
+                        select(PurchaseOrder.id).where(
+                            PurchaseOrder.supplier == supplier,
+                            PurchaseOrder.supplier_order_no == supplier_order_no,
+                            PurchaseOrder.part_id == part_id,
+                        )
+                    )
+                ).scalar_one_or_none()
+            if existing_id is None:
+                raise
+            raise DuplicatePurchaseOrderError(
+                f"同じ購入先・注文番号・部品の発注が既にあります(発注#{existing_id})"
+            ) from None
 
     async def _get_open_order(self, order_id: int) -> PurchaseOrder:
         order = await self._session.get(PurchaseOrder, order_id)

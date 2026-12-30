@@ -203,9 +203,21 @@ async def create_purchase_order(
     note: str | None = None,
     expected_delivery_date: str | None = None,
     order_url: str | None = None,
+    ordered_at: str | None = None,
+    amount: int | None = None,
+    supplier: str | None = None,
+    supplier_order_no: str | None = None,
+    purchase_type: str | None = None,
 ) -> Any:
     """発注を登録する(BASEには一切書き込まない、UniStock内部完結の操作)。
-    expected_delivery_dateはYYYY-MM-DD形式。"""
+    expected_delivery_dateはYYYY-MM-DD形式。空だと未入荷の通知の対象にならない。
+    ordered_atは実際に発注した日(YYYY-MM-DD)または日時。省略時は現在時刻。
+    amountは支払った金額(円)、supplierは購入先の名前、supplier_order_noは購入先での注文番号。
+    purchase_typeは"stock"(仕入)か"prototype"(試作)。省略するとBOMから自動で決まる
+    (BOMに入っている部品なら仕入、それ以外は試作)。
+    同じsupplier・supplier_order_no・部品の発注が既にある場合(キャンセル済みも含む)は登録せず、
+    既存の発注の番号を含むエラー(status_code=409)を返す。1つの注文に同じ部品が複数行ある
+    場合は、数量と金額を合計して1件で登録する。"""
     return await _write(
         "POST",
         "/purchase-orders",
@@ -216,6 +228,39 @@ async def create_purchase_order(
             "note": note,
             "expected_delivery_date": expected_delivery_date,
             "order_url": order_url,
+            "ordered_at": ordered_at,
+            "amount": amount,
+            "supplier": supplier,
+            "supplier_order_no": supplier_order_no,
+            "purchase_type": purchase_type,
+        },
+    )
+
+
+@mcp.tool()
+async def update_purchase_order(
+    order_id: int,
+    note: str | None = None,
+    expected_delivery_date: str | None = None,
+    ordered_at: str | None = None,
+    amount: int | None = None,
+    supplier: str | None = None,
+    supplier_order_no: str | None = None,
+    purchase_type: str | None = None,
+) -> Any:
+    """登録済みの発注の内容を変更する。指定した項目だけが変わる(部品・数量・状態は変えられない)。
+    各項目の意味はcreate_purchase_orderと同じ。"""
+    return await _write(
+        "PATCH",
+        f"/purchase-orders/{order_id}",
+        {
+            "note": note,
+            "expected_delivery_date": expected_delivery_date,
+            "ordered_at": ordered_at,
+            "amount": amount,
+            "supplier": supplier,
+            "supplier_order_no": supplier_order_no,
+            "purchase_type": purchase_type,
         },
     )
 

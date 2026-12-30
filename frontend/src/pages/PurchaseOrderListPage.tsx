@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ExternalLink, MoreVertical, PackageCheck, Pencil } from "lucide-react";
+import { Check, ExternalLink, HelpCircle, MoreVertical, PackageCheck, Pencil } from "lucide-react";
 import {
   cancelPurchaseOrder,
   fetchPurchaseOrders,
@@ -11,7 +11,7 @@ import {
 } from "../api/client";
 import { formatDate, formatDateTime, toDatetimeLocalInput } from "@/lib/datetime";
 import { useShopContext } from "@/contexts/ShopContext";
-import type { PurchaseOrderStatus } from "../types/purchase_order";
+import type { PurchaseOrder, PurchaseOrderStatus, PurchaseType } from "../types/purchase_order";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
@@ -33,10 +33,11 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
-import { daysElapsed, isOverdue } from "@/lib/purchaseOrder";
+import { daysElapsed, isOverdue, PURCHASE_TYPE_HINT, PURCHASE_TYPE_LABEL } from "@/lib/purchaseOrder";
 import { formatNumber } from "@/lib/format";
 import Pagination, { usePageSize } from "../components/Pagination";
 import Hint from "@/components/Hint";
+import PurchaseOrderEditDialog from "@/components/PurchaseOrderEditDialog";
 import FieldError from "@/components/FieldError";
 import { useSaveFeedback } from "@/hooks/useSaveFeedback";
 
@@ -139,6 +140,21 @@ function StatusBadge({ status }: { status: PurchaseOrderStatus | string }) {
   );
 }
 
+/** 通常の仕入は控えめにし、試作だけ色を付けて見分けやすくする */
+function PurchaseTypeBadge({ type }: { type: PurchaseType }) {
+  return (
+    <Badge
+      variant="outline"
+      className={cn(
+        type === "prototype" &&
+          "border-transparent bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300",
+      )}
+    >
+      {PURCHASE_TYPE_LABEL[type]}
+    </Badge>
+  );
+}
+
 export default function PurchaseOrderListPage() {
   const queryClient = useQueryClient();
   const { shops } = useShopContext();
@@ -197,6 +213,7 @@ export default function PurchaseOrderListPage() {
 
   const [receiveDialogOrderId, setReceiveDialogOrderId] = useState<number | null>(null);
   const [receivedAtInput, setReceivedAtInput] = useState("");
+  const [editingOrder, setEditingOrder] = useState<PurchaseOrder | null>(null);
 
   function openReceiveDialog(orderId: number) {
     setReceivedAtInput(toDatetimeLocalInput());
@@ -300,7 +317,19 @@ export default function PurchaseOrderListPage() {
                   <TableHead>#</TableHead>
                   <TableHead>状態</TableHead>
                   <TableHead>部品</TableHead>
+                  <TableHead>
+                    <span className="inline-flex items-center gap-1">
+                      種別
+                      <Hint label={PURCHASE_TYPE_HINT}>
+                        <button type="button" aria-label="種別の決まり方" className="text-muted-foreground-subtle">
+                          <HelpCircle className="size-3.5" />
+                        </button>
+                      </Hint>
+                    </span>
+                  </TableHead>
                   <TableHead>数量</TableHead>
+                  <TableHead className="text-right">支払額</TableHead>
+                  <TableHead>購入先</TableHead>
                   <TableHead>ショップ</TableHead>
                   <TableHead>発注日時</TableHead>
                   <TableHead>経過日数</TableHead>
@@ -314,6 +343,7 @@ export default function PurchaseOrderListPage() {
               <TableBody>
                 {data.items.map((o) => {
                   const overdue = o.status === "ordered" && isOverdue(o.expected_delivery_date);
+                  const rowError = rowFeedback.errorFor(`cancel:${o.id}`) || rowFeedback.errorFor(`undo:${o.id}`);
                   return (
                     <TableRow
                       key={o.id}
@@ -340,7 +370,19 @@ export default function PurchaseOrderListPage() {
                           {o.part_name}
                         </Link>
                       </TableCell>
+                      <TableCell>
+                        <PurchaseTypeBadge type={o.purchase_type} />
+                      </TableCell>
                       <TableCell className="text-right tabular-nums">{formatNumber(o.quantity)}</TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {o.amount != null ? `¥${formatNumber(o.amount)}` : "-"}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        {o.supplier ?? "-"}
+                        {o.supplier_order_no && (
+                          <div className="text-xs text-muted-foreground-subtle">{o.supplier_order_no}</div>
+                        )}
+                      </TableCell>
                       <TableCell className="whitespace-nowrap text-muted-foreground">
                         {shops.find((s) => s.id === o.shop_id)?.name ?? "-"}
                       </TableCell>
@@ -362,44 +404,26 @@ export default function PurchaseOrderListPage() {
                       </TableCell>
                       <TableCell className="text-muted-foreground">{o.note ?? "-"}</TableCell>
                       <TableCell className="sticky right-0 bg-card px-2 last:pr-2">
-                        {o.status === "ordered" && (
-                          <div className="flex items-center gap-1">
-                            <DropdownMenu>
-                              <DropdownMenuTrigger
-                                className={buttonVariants({ variant: "ghost", size: "icon-sm" })}
-                                aria-label="その他の操作"
-                              >
-                                <MoreVertical />
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent>
+                        <div className="flex items-center gap-1">
+                          <DropdownMenu>
+                            <DropdownMenuTrigger
+                              className={buttonVariants({ variant: "ghost", size: "icon-sm" })}
+                              aria-label="その他の操作"
+                            >
+                              <MoreVertical />
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent>
+                              <DropdownMenuItem onClick={() => setEditingOrder(o)}>編集</DropdownMenuItem>
+                              {o.status === "ordered" && (
                                 <DropdownMenuItem
                                   variant="destructive"
-                                  onClick={() =>
-                                    cancelMutation.mutate(o.id, rowFeedback.callbacks(`cancel:${o.id}`))
-                                  }
+                                  onClick={() => cancelMutation.mutate(o.id, rowFeedback.callbacks(`cancel:${o.id}`))}
                                   disabled={cancelMutation.isPending}
                                 >
                                   キャンセル
                                 </DropdownMenuItem>
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-                            {rowFeedback.errorFor(`cancel:${o.id}`) && (
-                              <Hint label={rowFeedback.errorFor(`cancel:${o.id}`)}>
-                                <span className="size-1.5 shrink-0 rounded-full bg-destructive" />
-                              </Hint>
-                            )}
-                          </div>
-                        )}
-                        {o.status === "received" && (
-                          <div className="flex items-center gap-1">
-                            <DropdownMenu>
-                              <DropdownMenuTrigger
-                                className={buttonVariants({ variant: "ghost", size: "icon-sm" })}
-                                aria-label="その他の操作"
-                              >
-                                <MoreVertical />
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent>
+                              )}
+                              {o.status === "received" && (
                                 <DropdownMenuItem
                                   variant="destructive"
                                   onClick={() =>
@@ -409,15 +433,15 @@ export default function PurchaseOrderListPage() {
                                 >
                                   入荷取消し
                                 </DropdownMenuItem>
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-                            {rowFeedback.errorFor(`undo:${o.id}`) && (
-                              <Hint label={rowFeedback.errorFor(`undo:${o.id}`)}>
-                                <span className="size-1.5 shrink-0 rounded-full bg-destructive" />
-                              </Hint>
-                            )}
-                          </div>
-                        )}
+                              )}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                          {rowError && (
+                            <Hint label={rowError}>
+                              <span className="size-1.5 shrink-0 rounded-full bg-destructive" />
+                            </Hint>
+                          )}
+                        </div>
                       </TableCell>
                     </TableRow>
                   );
@@ -435,6 +459,8 @@ export default function PurchaseOrderListPage() {
           />
         </CardContent>
       </Card>
+
+      {editingOrder && <PurchaseOrderEditDialog order={editingOrder} onClose={() => setEditingOrder(null)} />}
 
       <Dialog open={receiveDialogOrderId !== null} onOpenChange={(open) => !open && setReceiveDialogOrderId(null)}>
         <DialogContent>

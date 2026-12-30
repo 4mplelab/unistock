@@ -9,12 +9,14 @@ from app.schemas.purchase_order import (
     PurchaseOrderListRead,
     PurchaseOrderReceiveInput,
     PurchaseOrderRead,
+    PurchaseOrderUpdate,
     PurchaseOrderUrlUpdate,
     ReorderNeededRead,
 )
 from app.services.auth_service import require_auth
 from app.services.part_service import PartNotFoundError, PartService
 from app.services.purchase_order_service import (
+    DuplicatePurchaseOrderError,
     PurchaseOrderNotFoundError,
     PurchaseOrderNotOpenError,
     PurchaseOrderService,
@@ -36,6 +38,10 @@ def _to_read(order: PurchaseOrder, part_name: str) -> PurchaseOrderRead:
         expected_delivery_date=order.expected_delivery_date,
         note=order.note,
         order_url=order.order_url,
+        amount=order.amount,
+        supplier=order.supplier,
+        supplier_order_no=order.supplier_order_no,
+        purchase_type=order.purchase_type,
         created_at=order.created_at,
     )
 
@@ -98,7 +104,27 @@ async def create_order(
         raise HTTPException(status_code=400, detail=str(e)) from e
 
     service = PurchaseOrderService(session)
-    order = await service.create_order(body)
+    try:
+        order = await service.create_order(body)
+    except DuplicatePurchaseOrderError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+    return _to_read(order, part.name)
+
+
+@router.patch("/{order_id}", response_model=PurchaseOrderRead)
+async def update_order(
+    order_id: int, body: PurchaseOrderUpdate, session: AsyncSession = Depends(get_db)
+) -> PurchaseOrderRead:
+    service = PurchaseOrderService(session)
+    try:
+        order = await service.update_order(order_id, body)
+    except PurchaseOrderNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except DuplicatePurchaseOrderError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+
+    part_service = PartService(session)
+    part = await part_service.get_part(order.part_id)
     return _to_read(order, part.name)
 
 

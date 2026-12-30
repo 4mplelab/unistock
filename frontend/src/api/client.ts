@@ -53,6 +53,7 @@ import type {
   PurchaseOrder,
   PurchaseOrderCreateInput,
   PurchaseOrderListResult,
+  PurchaseOrderUpdateInput,
   ReorderNeeded,
 } from "../types/purchase_order";
 import type { EventLogListResult } from "../types/event_log";
@@ -740,6 +741,13 @@ export function fetchLeadTimeSummary(): Promise<LeadTimeSummary> {
 export function createPurchaseOrder(input: PurchaseOrderCreateInput): Promise<PurchaseOrder> {
   return request<PurchaseOrder>("/purchase-orders", {
     method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function updatePurchaseOrder(id: number, input: Partial<PurchaseOrderUpdateInput>): Promise<PurchaseOrder> {
+  return request<PurchaseOrder>(`/purchase-orders/${id}`, {
+    method: "PATCH",
     body: JSON.stringify(input),
   });
 }

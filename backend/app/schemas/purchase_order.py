@@ -1,6 +1,26 @@
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
+from typing import Annotated
 
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field, StringConstraints, model_validator
+
+from app.models.purchase_order import PurchaseType
+
+_JST = timezone(timedelta(hours=9))
+
+
+def _assume_jst(value: datetime) -> datetime:
+    """時差の指定が無い日時(「2026-01-31」のような日付だけの指定を含む)は日本時間とみなす。"""
+    return value.replace(tzinfo=_JST) if value.tzinfo is None else value
+
+
+def _empty_to_none(value: str | None) -> str | None:
+    return value or None
+
+
+OrderedAt = Annotated[datetime, AfterValidator(_assume_jst)]
+SupplierText = Annotated[
+    Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)] | None, AfterValidator(_empty_to_none)
+]
 
 
 class PurchaseOrderCreate(BaseModel):
@@ -10,6 +30,32 @@ class PurchaseOrderCreate(BaseModel):
     note: str | None = Field(default=None, max_length=255)
     expected_delivery_date: date | None = Field(default=None)
     order_url: str | None = Field(default=None, max_length=2048)
+    # 未指定なら現在時刻を使う
+    ordered_at: OrderedAt | None = None
+    amount: int | None = Field(default=None, ge=0)
+    supplier: SupplierText = None
+    supplier_order_no: SupplierText = None
+    # 未指定ならBOMから自動で決める
+    purchase_type: PurchaseType | None = None
+
+
+class PurchaseOrderUpdate(BaseModel):
+    """送られてきた項目だけを変更する(nullを送った項目は空にする)。"""
+
+    note: str | None = Field(default=None, max_length=255)
+    expected_delivery_date: date | None = None
+    ordered_at: OrderedAt | None = None
+    amount: int | None = Field(default=None, ge=0)
+    supplier: SupplierText = None
+    supplier_order_no: SupplierText = None
+    purchase_type: PurchaseType | None = None
+
+    @model_validator(mode="after")
+    def _reject_null_for_required(self) -> "PurchaseOrderUpdate":
+        for field in ("ordered_at", "purchase_type"):
+            if field in self.model_fields_set and getattr(self, field) is None:
+                raise ValueError(f"{field}は空にできません")
+        return self
 
 
 class PurchaseOrderUrlUpdate(BaseModel):
@@ -33,6 +79,10 @@ class PurchaseOrderRead(BaseModel):
     expected_delivery_date: date | None
     note: str | None
     order_url: str | None
+    amount: int | None
+    supplier: str | None
+    supplier_order_no: str | None
+    purchase_type: str
     created_at: datetime
 
 

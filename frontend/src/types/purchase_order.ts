@@ -1,5 +1,7 @@
 export type PurchaseOrderStatus = "ordered" | "received" | "cancelled";
 
+export type PurchaseType = "stock" | "prototype";
+
 export interface PurchaseOrder {
   id: number;
   part_id: number;
@@ -12,6 +14,10 @@ export interface PurchaseOrder {
   expected_delivery_date: string | null;
   note: string | null;
   order_url: string | null;
+  amount: number | null;
+  supplier: string | null;
+  supplier_order_no: string | null;
+  purchase_type: PurchaseType;
   created_at: string;
 }
 
@@ -28,6 +34,16 @@ export interface PurchaseOrderCreateInput {
   note?: string | null;
   expected_delivery_date?: string | null;
   order_url?: string | null;
+}
+
+export interface PurchaseOrderUpdateInput {
+  purchase_type: PurchaseType;
+  amount: number | null;
+  supplier: string | null;
+  supplier_order_no: string | null;
+  ordered_at: string;
+  expected_delivery_date: string | null;
+  note: string | null;
 }
 
 export interface ReorderNeeded {

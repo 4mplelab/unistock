@@ -65,6 +65,7 @@ from app.providers.base import OrderDetail, OrderItemDetail
 from app.providers.manual_ec import ManualECProvider
 from app.providers.test_items import TEST_ITEMS
 from app.services.order_ingestion_service import IngestionResult, OrderIngestionService
+from app.services.purchase_order_service import default_purchase_type, list_bom_part_ids
 
 DEMO_MARKER_SKU = "DEMO-NUT-M3"
 
@@ -97,6 +98,14 @@ def _make_order(shop_id: int, unique_key: str, status: str, ordered_at: datetime
         address="千代田区丸の内",  # 保持方針(town名レベルまで)に合わせ、番地以降は含めない
         email="demo@example.com",
     )
+
+
+async def _add_purchase_orders(session: AsyncSession, orders: list[PurchaseOrder]) -> None:
+    """発注の種別を、画面から発注したときと同じ決め方で埋めて追加する。"""
+    bom_part_ids = await list_bom_part_ids(session)
+    for order in orders:
+        order.purchase_type = default_purchase_type(order.part_id, bom_part_ids)
+    session.add_all(orders)
 
 
 async def is_demo_data_seeded(session: AsyncSession) -> bool:
@@ -535,7 +544,7 @@ async def _seed_shop_scoped_demo_data(
 
     # --- 発注管理: 発注リードタイム分布グラフの全ビンを一通り埋める(shop_id必須のため
     # ショップごとに投入する) ---
-    session.add_all([
+    await _add_purchase_orders(session, [
         PurchaseOrder(
             shop_id=shop.id, part_id=parts["sensor"].id, quantity=30, status=PurchaseOrderStatus.ORDERED.value,
             ordered_at=now - timedelta(days=2), note="デモ: 未入荷の発注",
@@ -822,7 +831,7 @@ async def _seed_manual_shop_scoped_demo_data(
     await session.commit()
 
     # --- 発注管理: 手動ショップでも発注リードタイムの分布グラフを一通り確認できるようにする ---
-    session.add_all([
+    await _add_purchase_orders(session, [
         PurchaseOrder(
             shop_id=shop.id, part_id=parts["sensor"].id, quantity=15, status=PurchaseOrderStatus.ORDERED.value,
             ordered_at=now - timedelta(days=1), note="デモ: 未入荷の発注",

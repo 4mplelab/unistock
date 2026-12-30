@@ -20,7 +20,7 @@ from app.models.oauth_token import ECOAuthToken
 from app.models.order import DispatchStatus, Order, OrderItem, OrderItemOption
 from app.models.order_reservation import OrderPartReservation
 from app.models.part import Part
-from app.models.purchase_order import PurchaseOrder, PurchaseOrderStatus
+from app.models.purchase_order import PurchaseOrder, PurchaseOrderStatus, PurchaseType
 from app.models.shop import Shop
 from app.models.stock_movement import StockMovement, StockMovementReason
 from app.models.stock_schedule import ScheduleStatus, StockSchedule
@@ -57,6 +57,7 @@ __all__ = [
     "Part",
     "PurchaseOrder",
     "PurchaseOrderStatus",
+    "PurchaseType",
     "Shop",
     "StockMovement",
     "StockMovementReason",
