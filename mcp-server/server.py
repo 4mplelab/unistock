@@ -110,7 +110,7 @@ async def list_buildable_assemblies() -> Any:
 @mcp.tool()
 async def list_bom_products(shop_id: int, search: str | None = None, limit: int = 20, offset: int = 0) -> Any:
     """指定ショップの商品ごとのBOM(構成部品)一覧を取得する。searchで商品名を絞り込める。"""
-    return await _get("/bom/products", {"shop_id": shop_id, "search": search, "limit": limit, "offset": offset})
+    return await _get(f"/shops/{shop_id}/bom/products", {"search": search, "limit": limit, "offset": offset})
 
 
 @mcp.tool()
